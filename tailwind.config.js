@@ -91,6 +91,10 @@ export default {
   			sm: 'calc(var(--radius) - 4px)'
   		},
   		colors: {
+            brand: '#F38020',
+            'brand-dark': '#D04F00',
+            charcoal: '#111827',
+            violet: '#4F46E5',
   			background: 'hsl(var(--background))',
   			foreground: 'hsl(var(--foreground))',
   			muted: {

@@ -1,148 +1,176 @@
-// Home page of the app, Currently a demo page for demonstration.
-// Please rewrite this file to implement your own logic. Do not replace or delete it, simply rewrite this HomePage.tsx file.
-import { useEffect } from 'react'
-import { Sparkles } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { ThemeToggle } from '@/components/ThemeToggle'
-import { Toaster, toast } from '@/components/ui/sonner'
-import { create } from 'zustand'
-import { useShallow } from 'zustand/react/shallow'
-import { AppLayout } from '@/components/layout/AppLayout'
-
-// Timer store: independent slice with a clear, minimal API, for demonstration
-type TimerState = {
-  isRunning: boolean;
-  elapsedMs: number;
-  start: () => void;
-  pause: () => void;
-  reset: () => void;
-  tick: (deltaMs: number) => void;
-}
-
-const useTimerStore = create<TimerState>((set) => ({
-  isRunning: false,
-  elapsedMs: 0,
-  start: () => set({ isRunning: true }),
-  pause: () => set({ isRunning: false }),
-  reset: () => set({ elapsedMs: 0, isRunning: false }),
-  tick: (deltaMs) => set((s) => ({ elapsedMs: s.elapsedMs + deltaMs })),
-}))
-
-// Counter store: separate slice to showcase multiple stores without coupling
-type CounterState = {
-  count: number;
-  inc: () => void;
-  reset: () => void;
-}
-
-const useCounterStore = create<CounterState>((set) => ({
-  count: 0,
-  inc: () => set((s) => ({ count: s.count + 1 })),
-  reset: () => set({ count: 0 }),
-}))
-
-function formatDuration(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000))
-  const m = Math.floor(total / 60)
-  const s = total % 60
-  return `${m}:${s.toString().padStart(2, '0')}`
-}
-
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Home, Heart, SlidersHorizontal } from 'lucide-react';
+import { Toaster, toast } from 'sonner';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { FiltersPanel } from '@/components/FiltersPanel';
+import { PropertyCard, PropertyCardSkeleton } from '@/components/PropertyCard';
+import { PropertyDetailModal } from '@/components/PropertyDetailModal';
+import { Button } from '@/components/ui/button';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { api } from '@/lib/api-client';
+import type { Property, Filters, User } from '@shared/types';
+const MOCK_USER_ID = 'u-demo';
+const initialFilters: Filters = {
+  neighborhoods: ['South Lamar', 'Zilker', 'East Austin', 'Mueller', 'North Loop', 'Cherrywood', 'Rosedale'],
+  rentRange: [1800, 2400],
+  propertyTypes: ['House', 'Duplex', 'Townhome'],
+  parking: true,
+  inUnitWasher: true,
+  ac: true,
+  stainless: true,
+};
 export function HomePage() {
-  // Select only what is needed to avoid unnecessary re-renders
-  const { isRunning, elapsedMs } = useTimerStore(
-    useShallow((s) => ({ isRunning: s.isRunning, elapsedMs: s.elapsedMs })),
-  )
-  const start = useTimerStore((s) => s.start)
-  const pause = useTimerStore((s) => s.pause)
-  const resetTimer = useTimerStore((s) => s.reset)
-  const count = useCounterStore((s) => s.count)
-  const inc = useCounterStore((s) => s.inc)
-  const resetCount = useCounterStore((s) => s.reset)
-
-  // Drive the timer only while running; avoid update-depth issues with a scoped RAF
-  useEffect(() => {
-    if (!isRunning) return
-    let raf = 0
-    let last = performance.now()
-    const loop = () => {
-      const now = performance.now()
-      const delta = now - last
-      last = now
-      // Read store API directly to keep effect deps minimal and stable
-      useTimerStore.getState().tick(delta)
-      raf = requestAnimationFrame(loop)
-    }
-    raf = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(raf)
-  }, [isRunning])
-
-  const onPleaseWait = () => {
-    inc()
-    if (!isRunning) {
-      start()
-      toast.success('Building your app…', {
-        description: 'Hang tight, we\'re setting everything up.',
-      })
-    } else {
-      pause()
-      toast.info('Taking a short pause', {
-        description: 'We\'ll continue shortly.',
-      })
-    }
-  }
-
-  const formatted = formatDuration(elapsedMs)
-
+  const queryClient = useQueryClient();
+  const [filters, setFilters] = useState<Filters>(initialFilters);
+  const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
+  const { data: properties, isLoading: isLoadingProperties } = useQuery({
+    queryKey: ['properties', filters],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (filters.neighborhoods.length) params.append('neighborhoods', filters.neighborhoods.join(','));
+      params.append('minRent', filters.rentRange[0].toString());
+      params.append('maxRent', filters.rentRange[1].toString());
+      if (filters.propertyTypes.length) params.append('propertyTypes', filters.propertyTypes.join(','));
+      if (filters.parking) params.append('parking', 'true');
+      if (filters.inUnitWasher) params.append('inUnitWasher', 'true');
+      if (filters.ac) params.append('ac', 'true');
+      if (filters.stainless) params.append('stainless', 'true');
+      const result = await api<{ items: Property[] }>(`/api/properties?${params.toString()}`);
+      return result.items;
+    },
+  });
+  const { data: user } = useQuery({
+    queryKey: ['user', MOCK_USER_ID],
+    queryFn: () => api<User>(`/api/users/${MOCK_USER_ID}`),
+  });
+  const favoriteIds = useMemo(() => new Set(user?.favorites || []), [user]);
+  const favoriteProperties = useMemo(() => {
+    return properties?.filter(p => favoriteIds.has(p.id)) || [];
+  }, [properties, favoriteIds]);
+  const toggleFavoriteMutation = useMutation({
+    mutationFn: ({ propertyId, isCurrentlyFavorite }: { propertyId: string; isCurrentlyFavorite: boolean }) => {
+      return api<User>(`/api/users/${MOCK_USER_ID}/favorites`, {
+        method: 'POST',
+        body: JSON.stringify({ propertyId, action: isCurrentlyFavorite ? 'remove' : 'add' }),
+      });
+    },
+    onSuccess: (updatedUser) => {
+      queryClient.setQueryData(['user', MOCK_USER_ID], updatedUser);
+      toast.success(updatedUser.favorites?.includes(toggleFavoriteMutation.variables!.propertyId) ? 'Added to favorites!' : 'Removed from favorites.');
+    },
+    onError: () => {
+      toast.error('Failed to update favorites.');
+    },
+  });
+  const handleToggleFavorite = (propertyId: string, isCurrentlyFavorite: boolean) => {
+    toggleFavoriteMutation.mutate({ propertyId, isCurrentlyFavorite });
+  };
+  const clearFilters = useCallback(() => setFilters(initialFilters), []);
   return (
-    <AppLayout>
-      <div className="min-h-screen flex flex-col items-center justify-center bg-background text-foreground p-4 overflow-hidden relative">
-        <ThemeToggle />
-        <div className="absolute inset-0 bg-gradient-rainbow opacity-10 dark:opacity-20 pointer-events-none" />
-        <div className="text-center space-y-8 relative z-10 animate-fade-in">
-          <div className="flex justify-center">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-primary flex items-center justify-center shadow-primary floating">
-              <Sparkles className="w-8 h-8 text-white rotating" />
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex h-16 items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-lg bg-brand flex items-center justify-center">
+              <Home className="w-5 h-5 text-white" />
             </div>
+            <h1 className="text-xl font-bold font-display tracking-tight">HavenFind</h1>
           </div>
-          <h1 className="text-5xl md:text-7xl font-display font-bold text-balance leading-tight">
-            Creating your <span className="text-gradient">app</span>
-          </h1>
-          <p className="text-lg md:text-xl text-muted-foreground max-w-xl mx-auto text-pretty">
-            Your application would be ready soon.
-          </p>
-          <div className="flex justify-center gap-4">
-            <Button 
-              size="lg"
-              onClick={onPleaseWait}
-              className="btn-gradient px-8 py-4 text-lg font-semibold hover:-translate-y-0.5 transition-all duration-200"
-              aria-live="polite"
-            >
-              Please Wait
-            </Button>
-          </div>
-          <div className="flex items-center justify-center gap-6 text-sm text-muted-foreground">
-            <div>
-              Time elapsed: <span className="font-medium tabular-nums text-foreground">{formatted}</span>
-            </div>
-            <div>
-              Coins: <span className="font-medium tabular-nums text-foreground">{count}</span>
-            </div>
-          </div>
-          <div className="flex justify-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => { resetTimer(); resetCount(); toast('Reset complete') }}>
-              Reset
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => { inc(); toast('Coin added') }}>
-              Add Coin
-            </Button>
+          <div className="flex items-center gap-2">
+            <Sheet>
+              <SheetTrigger asChild>
+                <Button variant="outline" size="icon" className="relative">
+                  <Heart className="w-5 h-5" />
+                  {favoriteProperties.length > 0 && (
+                    <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-brand text-xs text-white">
+                      {favoriteProperties.length}
+                    </span>
+                  )}
+                </Button>
+              </SheetTrigger>
+              <SheetContent>
+                <SheetHeader>
+                  <SheetTitle>Favorite Properties</SheetTitle>
+                </SheetHeader>
+                <div className="mt-4 space-y-4">
+                  {favoriteProperties.length > 0 ? (
+                    favoriteProperties.map(p => (
+                      <div key={p.id} className="flex gap-3 items-center">
+                        <img src={p.images[0]} alt={p.title} className="w-16 h-16 rounded-md object-cover" />
+                        <div>
+                          <p className="font-semibold text-sm">{p.title}</p>
+                          <p className="text-xs text-muted-foreground">${p.rent.toLocaleString()}</p>
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-sm text-muted-foreground text-center py-8">No favorites yet!</p>
+                  )}
+                </div>
+              </SheetContent>
+            </Sheet>
+            <ThemeToggle className="relative top-0 right-0" />
           </div>
         </div>
-        <footer className="absolute bottom-8 text-center text-muted-foreground/80">
-          <p>Powered by Cloudflare</p>
-        </footer>
-        <Toaster richColors closeButton />
-      </div>
-    </AppLayout>
-  )
+      </header>
+      <main>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="py-8 md:py-10 lg:py-12">
+            <div className="text-center space-y-4 animate-fade-in">
+              <h2 className="text-4xl md:text-5xl font-display font-bold text-balance leading-tight">
+                Find Your <span className="text-brand">Perfect</span> Austin Haven
+              </h2>
+              <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto text-pretty">
+                Curated 2-bedroom rentals in safe, walkable neighborhoods, just for you.
+              </p>
+            </div>
+            <div className="mt-10 space-y-8">
+              <FiltersPanel filters={filters} onFiltersChange={setFilters} onClear={clearFilters} />
+              <section>
+                <h3 className="text-2xl font-semibold mb-6">
+                  {isLoadingProperties ? 'Searching...' : `${properties?.length ?? 0} Properties Found`}
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
+                  {isLoadingProperties ? (
+                    Array.from({ length: 6 }).map((_, i) => <PropertyCardSkeleton key={i} />)
+                  ) : properties && properties.length > 0 ? (
+                    properties.map(property => (
+                      <PropertyCard
+                        key={property.id}
+                        property={property}
+                        isFavorite={favoriteIds.has(property.id)}
+                        onOpenDetail={setSelectedProperty}
+                        onToggleFavorite={handleToggleFavorite}
+                      />
+                    ))
+                  ) : (
+                    <div className="md:col-span-2 lg:col-span-3 text-center py-16 bg-muted/50 rounded-2xl">
+                      <h4 className="text-xl font-semibold">No properties match your criteria</h4>
+                      <p className="text-muted-foreground mt-2">Try adjusting your filters to find more options.</p>
+                      <Button variant="outline" onClick={clearFilters} className="mt-4">Clear All Filters</Button>
+                    </div>
+                  )}
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </main>
+      <footer className="py-6 border-t">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center text-sm text-muted-foreground">
+          <p>Built with ❤��� at Cloudflare</p>
+          <p className="text-xs mt-1">Mock user: u-demo — favorites are persisted to a Durable Object.</p>
+        </div>
+      </footer>
+      <PropertyDetailModal
+        property={selectedProperty}
+        isOpen={!!selectedProperty}
+        isFavorite={selectedProperty ? favoriteIds.has(selectedProperty.id) : false}
+        onOpenChange={(isOpen) => !isOpen && setSelectedProperty(null)}
+        onToggleFavorite={handleToggleFavorite}
+      />
+      <Toaster richColors closeButton />
+    </div>
+  );
 }

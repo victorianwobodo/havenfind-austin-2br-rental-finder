@@ -1,11 +1,63 @@
 import { Hono } from "hono";
 import type { Env } from './core-utils';
-import { UserEntity, ChatBoardEntity } from "./entities";
+import { UserEntity, ChatBoardEntity, PropertyEntity } from "./entities";
 import { ok, bad, notFound, isStr } from './core-utils';
-
+import type { Neighborhood, PropertyType } from "@shared/types";
 export function userRoutes(app: Hono<{ Bindings: Env }>) {
+  // --- HavenFind Routes ---
+  app.get('/api/properties', async (c) => {
+    await PropertyEntity.ensureSeed(c.env);
+    const { items: allProperties } = await PropertyEntity.list(c.env);
+    // Server-side filtering
+    const neighborhoods = c.req.query('neighborhoods')?.split(',') as Neighborhood[] | undefined;
+    const minRent = c.req.query('minRent') ? parseInt(c.req.query('minRent')!, 10) : undefined;
+    const maxRent = c.req.query('maxRent') ? parseInt(c.req.query('maxRent')!, 10) : undefined;
+    const propertyTypes = c.req.query('propertyTypes')?.split(',') as PropertyType[] | undefined;
+    const parking = c.req.query('parking') === 'true';
+    const inUnitWasher = c.req.query('inUnitWasher') === 'true';
+    const ac = c.req.query('ac') === 'true';
+    const stainless = c.req.query('stainless') === 'true';
+    const filtered = allProperties.filter(p => {
+      if (neighborhoods && neighborhoods.length > 0 && !neighborhoods.includes(p.neighborhood)) return false;
+      if (minRent && p.rent < minRent) return false;
+      if (maxRent && p.rent > maxRent) return false;
+      if (propertyTypes && propertyTypes.length > 0 && !propertyTypes.includes(p.type)) return false;
+      if (parking && !p.parking) return false;
+      if (inUnitWasher && !p.inUnitWasher) return false;
+      if (ac && !p.ac) return false;
+      if (stainless && !p.stainless) return false;
+      return true;
+    });
+    return ok(c, { items: filtered, next: null });
+  });
+  app.get('/api/properties/:id', async (c) => {
+    const property = new PropertyEntity(c.env, c.req.param('id'));
+    if (!await property.exists()) return notFound(c, 'property not found');
+    return ok(c, await property.getState());
+  });
+  app.get('/api/users/:userId', async (c) => {
+    await UserEntity.ensureSeed(c.env);
+    const user = new UserEntity(c.env, c.req.param('userId'));
+    if (!await user.exists()) return notFound(c, 'user not found');
+    return ok(c, await user.getState());
+  });
+  app.post('/api/users/:userId/favorites', async (c) => {
+    const userId = c.req.param('userId');
+    const { propertyId, action } = (await c.req.json()) as { propertyId?: string; action?: 'add' | 'remove' };
+    if (!isStr(propertyId) || !action) return bad(c, 'propertyId and action (add/remove) required');
+    const user = new UserEntity(c.env, userId);
+    if (!await user.exists()) return notFound(c, 'user not found');
+    const property = new PropertyEntity(c.env, propertyId);
+    if (!await property.exists()) return notFound(c, 'property not found');
+    if (action === 'add') {
+      await user.addFavorite(propertyId);
+    } else {
+      await user.removeFavorite(propertyId);
+    }
+    return ok(c, await user.getState());
+  });
+  // --- Original Demo Routes ---
   app.get('/api/test', (c) => c.json({ success: true, data: { name: 'CF Workers Demo' }}));
-
   // USERS
   app.get('/api/users', async (c) => {
     await UserEntity.ensureSeed(c.env);
@@ -14,13 +66,11 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     const page = await UserEntity.list(c.env, cq ?? null, lq ? Math.max(1, (Number(lq) | 0)) : undefined);
     return ok(c, page);
   });
-
   app.post('/api/users', async (c) => {
     const { name } = (await c.req.json()) as { name?: string };
     if (!name?.trim()) return bad(c, 'name required');
-    return ok(c, await UserEntity.create(c.env, { id: crypto.randomUUID(), name: name.trim() }));
+    return ok(c, await UserEntity.create(c.env, { id: crypto.randomUUID(), name: name.trim(), favorites: [] }));
   });
-
   // CHATS
   app.get('/api/chats', async (c) => {
     await ChatBoardEntity.ensureSeed(c.env);
@@ -29,21 +79,18 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     const page = await ChatBoardEntity.list(c.env, cq ?? null, lq ? Math.max(1, (Number(lq) | 0)) : undefined);
     return ok(c, page);
   });
-
   app.post('/api/chats', async (c) => {
     const { title } = (await c.req.json()) as { title?: string };
     if (!title?.trim()) return bad(c, 'title required');
     const created = await ChatBoardEntity.create(c.env, { id: crypto.randomUUID(), title: title.trim(), messages: [] });
     return ok(c, { id: created.id, title: created.title });
   });
-
   // MESSAGES
   app.get('/api/chats/:chatId/messages', async (c) => {
     const chat = new ChatBoardEntity(c.env, c.req.param('chatId'));
     if (!await chat.exists()) return notFound(c, 'chat not found');
     return ok(c, await chat.listMessages());
   });
-
   app.post('/api/chats/:chatId/messages', async (c) => {
     const chatId = c.req.param('chatId');
     const { userId, text } = (await c.req.json()) as { userId?: string; text?: string };
@@ -52,20 +99,16 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     if (!await chat.exists()) return notFound(c, 'chat not found');
     return ok(c, await chat.sendMessage(userId, text.trim()));
   });
-
   // DELETE: Users
   app.delete('/api/users/:id', async (c) => ok(c, { id: c.req.param('id'), deleted: await UserEntity.delete(c.env, c.req.param('id')) }));
-
   app.post('/api/users/deleteMany', async (c) => {
     const { ids } = (await c.req.json()) as { ids?: string[] };
     const list = ids?.filter(isStr) ?? [];
     if (list.length === 0) return bad(c, 'ids required');
     return ok(c, { deletedCount: await UserEntity.deleteMany(c.env, list), ids: list });
   });
-
   // DELETE: Chats
   app.delete('/api/chats/:id', async (c) => ok(c, { id: c.req.param('id'), deleted: await ChatBoardEntity.delete(c.env, c.req.param('id')) }));
-
   app.post('/api/chats/deleteMany', async (c) => {
     const { ids } = (await c.req.json()) as { ids?: string[] };
     const list = ids?.filter(isStr) ?? [];
