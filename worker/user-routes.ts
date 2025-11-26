@@ -25,6 +25,9 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
   app.get('/api/properties', async (c) => {
     await PropertyEntity.ensureSeed(c.env);
     const { items: allProperties } = await PropertyEntity.list(c.env);
+    if (allProperties.length < 10) {
+      console.warn(`[QA LOG] Low property seed count: ${allProperties.length}. Consider expanding mock-data.ts`);
+    }
     // Server-side filtering
     const neighborhoods = c.req.query('neighborhoods')?.split(',') as Neighborhood[] | undefined;
     const minRent = c.req.query('minRent') ? parseInt(c.req.query('minRent')!, 10) : undefined;

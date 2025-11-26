@@ -18,24 +18,34 @@ export function PropertyCard({ property, isFavorite, onOpenDetail, onToggleFavor
   return (
     <motion.div
       whileHover={{ y: -5, scale: 1.02 }}
-      transition={{ type: 'spring', stiffness: 300 }}
+      whileTap={{ scale: 0.98 }}
+      transition={{ type: 'spring', stiffness: 300, duration: 0.2 }}
+      className="h-full"
     >
-      <Card className="overflow-hidden h-full flex flex-col rounded-2xl shadow-soft transition-shadow hover:shadow-glow">
+      <Card 
+        className="overflow-hidden h-full flex flex-col rounded-2xl shadow-soft transition-shadow hover:shadow-glow cursor-pointer"
+        onClick={() => onOpenDetail(property)}
+        role="button"
+        aria-label={`View details for ${property.title}`}
+      >
         <CardHeader className="p-0 relative">
           <img
             src={property.images[0]}
             alt={property.title}
-            className="aspect-[4/3] w-full object-cover cursor-pointer"
-            onClick={() => onOpenDetail(property)}
+            className="aspect-[4/3] w-full object-cover"
+            loading="lazy"
           />
           <Button
             size="icon"
             variant="secondary"
             className="absolute top-3 right-3 rounded-full h-9 w-9 bg-background/70 backdrop-blur-sm hover:bg-background"
-            onClick={() => onToggleFavorite(property.id, isFavorite)}
+            onClick={(e) => {
+              e.stopPropagation(); // Prevent card click when favoriting
+              onToggleFavorite(property.id, isFavorite);
+            }}
             aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
           >
-            <Heart className={cn("w-5 h-5", isFavorite ? 'text-red-500 fill-current' : 'text-foreground/80')} />
+            <Heart className={cn("w-5 h-5 transition-colors", isFavorite ? 'text-red-500 fill-current' : 'text-foreground/80')} />
           </Button>
         </CardHeader>
         <CardContent className="p-4 flex-grow">
@@ -54,26 +64,26 @@ export function PropertyCard({ property, isFavorite, onOpenDetail, onToggleFavor
           <TooltipProvider>
             {property.parking && (
               <Tooltip>
-                <TooltipTrigger><ParkingCircle className="w-4 h-4" /></TooltipTrigger>
-                <TooltipContent><p>On-site Parking</p></TooltipContent>
+                <TooltipTrigger><ParkingCircle className="w-4 h-4 text-foreground/70 hover:text-foreground" /></TooltipTrigger>
+                <TooltipContent side="top"><p>On-site Parking</p></TooltipContent>
               </Tooltip>
             )}
             {property.inUnitWasher && (
               <Tooltip>
-                <TooltipTrigger><WashingMachine className="w-4 h-4" /></TooltipTrigger>
-                <TooltipContent><p>In-unit Washer/Dryer</p></TooltipContent>
+                <TooltipTrigger><WashingMachine className="w-4 h-4 text-foreground/70 hover:text-foreground" /></TooltipTrigger>
+                <TooltipContent side="top"><p>In-unit Washer/Dryer</p></TooltipContent>
               </Tooltip>
             )}
             {property.ac && (
               <Tooltip>
-                <TooltipTrigger><Wind className="w-4 h-4" /></TooltipTrigger>
-                <TooltipContent><p>AC</p></TooltipContent>
+                <TooltipTrigger><Wind className="w-4 h-4 text-foreground/70 hover:text-foreground" /></TooltipTrigger>
+                <TooltipContent side="top"><p>AC</p></TooltipContent>
               </Tooltip>
             )}
             {property.stainless && (
               <Tooltip>
-                <TooltipTrigger><UtensilsCrossed className="w-4 h-4" /></TooltipTrigger>
-                <TooltipContent><p>Stainless Steel Appliances</p></TooltipContent>
+                <TooltipTrigger><UtensilsCrossed className="w-4 h-4 text-foreground/70 hover:text-foreground" /></TooltipTrigger>
+                <TooltipContent side="top"><p>Stainless Steel Appliances</p></TooltipContent>
               </Tooltip>
             )}
           </TooltipProvider>

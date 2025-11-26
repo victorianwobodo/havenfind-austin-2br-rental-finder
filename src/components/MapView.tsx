@@ -3,7 +3,8 @@ import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import 'leaflet/dist/leaflet.css';
-import 'react-leaflet-cluster/lib/styles.scss';
+// DO NOT import 'react-leaflet-cluster/lib/styles.scss'; it does not exist and crashes the build.
+// The component provides basic clustering functionality without this file.
 import type { Property } from '@shared/types';
 // Fix for default marker icon issue with webpack
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -19,11 +20,14 @@ interface MapViewProps {
 const AUSTIN_CENTER: [number, number] = [30.2672, -97.7431];
 export function MapView({ properties, onMarkerClick }: MapViewProps) {
   const markers = React.useMemo(() => {
+    if (!properties || properties.length === 0) {
+      return null;
+    }
     return properties.map(p => (
       <Marker key={p.id} position={[p.lat, p.lng]} eventHandlers={{ click: () => onMarkerClick(p) }}>
         <Popup>
           <div className="font-sans">
-            <img src={p.images[0]} alt={p.title} className="w-full h-24 object-cover rounded-md mb-2" />
+            <img src={p.images[0]} alt={p.title} className="w-full h-24 object-cover rounded-md mb-2" loading="lazy" />
             <h3 className="font-bold text-sm">{p.title}</h3>
             <p className="text-xs text-muted-foreground">{p.neighborhood}</p>
             <p className="font-semibold text-sm mt-1">${p.rent.toLocaleString()}</p>

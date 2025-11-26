@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Home, Heart, List, Map as MapIcon } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
 import { useDebounce } from 'react-use';
+import { motion } from 'framer-motion';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { FiltersPanel } from '@/components/FiltersPanel';
 import { PropertyCard, PropertyCardSkeleton } from '@/components/PropertyCard';
@@ -45,17 +46,25 @@ export function HomePage() {
       const result = await api<{ items: Property[] }>(`/api/properties?${params.toString()}`);
       return result.items;
     },
+    staleTime: 1000 * 60 * 5, // 5 minutes
   });
   const { data: user } = useQuery({
     queryKey: ['user', MOCK_USER_ID],
     queryFn: () => api<User>(`/api/users/${MOCK_USER_ID}`),
+    staleTime: 1000 * 60 * 5, // 5 minutes
   });
   const favoriteIds = useMemo(() => new Set(user?.favorites || []), [user]);
+  const { data: allPropertiesData } = useQuery({
+    queryKey: ['properties', 'all'],
+    queryFn: async () => {
+      const result = await api<{ items: Property[] }>(`/api/properties`);
+      return result.items;
+    },
+    staleTime: Infinity, // This data is static, cache it forever
+  });
   const favoriteProperties = useMemo(() => {
-    // We need all properties to filter favorites, so we can't rely on the filtered list
-    const allFetchedProperties = queryClient.getQueryData<Property[]>(['properties', initialFilters]);
-    return allFetchedProperties?.filter(p => favoriteIds.has(p.id)) || [];
-  }, [favoriteIds, queryClient]);
+    return allPropertiesData?.filter(p => favoriteIds.has(p.id)) || [];
+  }, [favoriteIds, allPropertiesData]);
   const toggleFavoriteMutation = useMutation({
     mutationFn: ({ propertyId, isCurrentlyFavorite }: { propertyId: string; isCurrentlyFavorite: boolean }) => {
       return api<User>(`/api/users/${MOCK_USER_ID}/favorites`, {
@@ -88,7 +97,7 @@ export function HomePage() {
           <div className="flex items-center gap-2">
             <Sheet>
               <SheetTrigger asChild>
-                <Button variant="outline" size="icon" className="relative">
+                <Button variant="outline" size="icon" className="relative" aria-label="View favorites">
                   <Heart className="w-5 h-5" />
                   {favoriteProperties.length > 0 && (
                     <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-brand text-xs text-white">
@@ -105,7 +114,7 @@ export function HomePage() {
                   {favoriteProperties.length > 0 ? (
                     favoriteProperties.map(p => (
                       <div key={p.id} className="flex gap-3 items-center cursor-pointer" onClick={() => setSelectedProperty(p)}>
-                        <img src={p.images[0]} alt={p.title} className="w-16 h-16 rounded-md object-cover" />
+                        <img src={p.images[0]} alt={p.title} className="w-16 h-16 rounded-md object-cover" loading="lazy" />
                         <div>
                           <p className="font-semibold text-sm">{p.title}</p>
                           <p className="text-xs text-muted-foreground">${p.rent.toLocaleString()}</p>
@@ -160,12 +169,16 @@ export function HomePage() {
                         />
                       ))
                     ) : (
-                      <div className="md:col-span-2 lg:col-span-3 text-center py-16 bg-muted/50 rounded-2xl">
+                      <motion.div 
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="md:col-span-2 lg:col-span-3 text-center py-16 bg-muted/50 rounded-2xl"
+                      >
                         <MapIcon className="mx-auto h-12 w-12 text-muted-foreground" />
                         <h4 className="mt-4 text-xl font-semibold">No properties match your criteria</h4>
                         <p className="text-muted-foreground mt-2">Try adjusting your filters or explore Austin on the map!</p>
                         <Button variant="outline" onClick={clearFilters} className="mt-4">Clear All Filters</Button>
-                      </div>
+                      </motion.div>
                     )}
                   </div>
                 ) : (
@@ -178,7 +191,7 @@ export function HomePage() {
       </main>
       <footer className="py-6 border-t">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center text-sm text-muted-foreground">
-          <p>Built with ❤�� at Cloudflare</p>
+          <p>Built with ❤️ at Cloudflare</p>
           <p className="text-xs mt-1">Mock user: u-demo — favorites are persisted to a Durable Object.</p>
         </div>
       </footer>
