@@ -4,7 +4,7 @@
  */
  {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "havenfind-qahwe1yiicozwsibsrr1g",
+	"name": "my-cloudflare-builds",
 	"main": "worker/index.ts",
 	"compatibility_date": "2025-04-24",
 	"assets": {
