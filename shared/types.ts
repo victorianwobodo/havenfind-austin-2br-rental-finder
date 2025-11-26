@@ -24,6 +24,9 @@ export interface Property {
   stainless: boolean;
   description: string;
   publicLink?: string;
+  listingId?: string;
+  source?: 'Zillow' | 'Mock';
+  availabilityDate?: string;
   commuteTime: number; // in minutes
   walkable: boolean;
 }

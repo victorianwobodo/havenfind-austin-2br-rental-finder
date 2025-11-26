@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api } from '@/lib/api-client';
-import type { Property, Filters, User } from '@shared/types';
+import type { Property, Filters, User, Neighborhood } from '@shared/types';
 const MOCK_USER_ID = 'u-demo';
 const initialFilters: Filters = {
   neighborhoods: ['South Lamar', 'Zilker', 'East Austin', 'Mueller', 'North Loop', 'Cherrywood', 'Rosedale'],
@@ -35,6 +35,20 @@ export function HomePage() {
     queryKey: ['properties', debouncedFilters],
     queryFn: async () => {
       const params = new URLSearchParams();
+      // Zip codes enable Zillow API filtering; real integration will use these for live searches.
+      const zipMap: Record<Neighborhood, string> = {
+        'Zilker': '78704',
+        'South Lamar': '78704',
+        'East Austin': '78702',
+        'Cherrywood': '78723',
+        'Mueller': '78758',
+        'North Loop': '78751',
+        'Rosedale': '78751'
+      };
+      const selectedZips = [...new Set(debouncedFilters.neighborhoods.map(n => zipMap[n]).filter(Boolean))];
+      if (selectedZips.length) {
+        params.append('zipCodes', selectedZips.join(','));
+      }
       if (debouncedFilters.neighborhoods.length) params.append('neighborhoods', debouncedFilters.neighborhoods.join(','));
       params.append('minRent', debouncedFilters.rentRange[0].toString());
       params.append('maxRent', debouncedFilters.rentRange[1].toString());
@@ -169,7 +183,7 @@ export function HomePage() {
                         />
                       ))
                     ) : (
-                      <motion.div 
+                      <motion.div
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         className="md:col-span-2 lg:col-span-3 text-center py-16 bg-muted/50 rounded-2xl"

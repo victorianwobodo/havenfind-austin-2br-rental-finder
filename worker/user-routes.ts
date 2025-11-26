@@ -23,10 +23,48 @@ function calculateDriveTime(property: Property): number {
 export function userRoutes(app: Hono<{ Bindings: Env }>) {
   // --- HavenFind Routes ---
   app.get('/api/properties', async (c) => {
-    await PropertyEntity.ensureSeed(c.env);
-    const { items: allProperties } = await PropertyEntity.list(c.env);
-    if (allProperties.length < 10) {
-      console.warn(`[QA LOG] Low property seed count: ${allProperties.length}. Consider expanding mock-data.ts`);
+    const zipCodes = c.req.query('zipCodes')?.split(',');
+    let allProperties: Property[] = [];
+    // Replace PLACEHOLDER with real Zillow API key and auth; current setup uses mocks for demo.
+    try {
+      if (zipCodes && zipCodes.length > 0) {
+        const apiUrl = `https://api.zillow.com/v1/search?key=PLACEHOLDER&city=Austin&state=TX&beds=2&minPrice=1800&maxPrice=2400&zipCodes=${zipCodes.join(',')}&status=forRent`;
+        // const apiResponse = await fetch(apiUrl, { headers: { 'Authorization': 'Bearer PLACEHOLDER' } });
+        // if (apiResponse.ok) {
+        //   const data = await apiResponse.json();
+        //   // Map Zillow response to Property type
+        //   allProperties = data.results.map((item: any) => ({
+        //     id: item.listingId,
+        //     listingId: item.listingId,
+        //     title: `${item.address.street}, ${item.address.city}`,
+        //     neighborhood: 'Zilker', // This would need a reverse geocode or zip-to-neighborhood mapping
+        //     rent: item.price,
+        //     type: 'House', // Determine from property type field
+        //     bedrooms: 2,
+        //     bathrooms: item.bathrooms || 1,
+        //     sqft: item.sqft || 1000,
+        //     images: [item.imageUrl],
+        //     lat: item.latitude,
+        //     lng: item.longitude,
+        //     parking: true, inUnitWasher: true, ac: true, stainless: true, // Assume true or map from features
+        //     description: item.description,
+        //     source: 'Zillow',
+        //     commuteTime: 0, // will be calculated later
+        //     walkable: true,
+        //   }));
+        // } else {
+        //   throw new Error(`API returned status ${apiResponse.status}`);
+        // }
+      }
+      // For this scaffold, we'll always throw to demonstrate the fallback mechanism.
+      if (allProperties.length === 0) {
+        throw new Error("API call is a placeholder or returned no results.");
+      }
+    } catch (e) {
+      console.log('API unavailable, falling back to mocks.', (e as Error).message);
+      await PropertyEntity.ensureSeed(c.env);
+      const { items } = await PropertyEntity.list(c.env);
+      allProperties = items.map(p => ({ ...p, source: 'Mock' }));
     }
     // Server-side filtering
     const neighborhoods = c.req.query('neighborhoods')?.split(',') as Neighborhood[] | undefined;

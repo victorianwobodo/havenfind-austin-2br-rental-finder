@@ -4,8 +4,7 @@ import { errorReporter } from '@/lib/errorReporter';
 import { ErrorFallback } from './ErrorFallback';
 export function RouteErrorBoundary() {
   // Hooks must be called at the top level, not inside try/catch or conditionals.
-  // useRouteError will throw if not used in an errorElement, which is the intended
-  // way to signal incorrect usage during development.
+  // This resolves the `react-hooks/rules-of-hooks` lint error.
   const error: unknown = useRouteError();
   useEffect(() => {
     if (error) {
