@@ -81,7 +81,8 @@ function runSetupCommands() {
     "bun add react-leaflet@^4.2.1",
     "bun add leaflet@^1.9.4",
     "bun add @types/leaflet@^1.9.12",
-    "bun install react-leaflet-cluster"
+    "bun install react-leaflet-cluster",
+    "bun add react-leaflet leaflet react-leaflet-cluster"
 ];
     
     if (commands.length === 0) {
