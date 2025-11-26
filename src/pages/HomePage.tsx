@@ -1,13 +1,16 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Home, Heart, SlidersHorizontal } from 'lucide-react';
+import { Home, Heart, List, Map as MapIcon } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
+import { useDebounce } from 'react-use';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { FiltersPanel } from '@/components/FiltersPanel';
 import { PropertyCard, PropertyCardSkeleton } from '@/components/PropertyCard';
 import { PropertyDetailModal } from '@/components/PropertyDetailModal';
+import { MapView } from '@/components/MapView';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api } from '@/lib/api-client';
 import type { Property, Filters, User } from '@shared/types';
 const MOCK_USER_ID = 'u-demo';
@@ -23,19 +26,22 @@ const initialFilters: Filters = {
 export function HomePage() {
   const queryClient = useQueryClient();
   const [filters, setFilters] = useState<Filters>(initialFilters);
+  const [debouncedFilters, setDebouncedFilters] = useState<Filters>(initialFilters);
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
+  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
+  useDebounce(() => setDebouncedFilters(filters), 300, [filters]);
   const { data: properties, isLoading: isLoadingProperties } = useQuery({
-    queryKey: ['properties', filters],
+    queryKey: ['properties', debouncedFilters],
     queryFn: async () => {
       const params = new URLSearchParams();
-      if (filters.neighborhoods.length) params.append('neighborhoods', filters.neighborhoods.join(','));
-      params.append('minRent', filters.rentRange[0].toString());
-      params.append('maxRent', filters.rentRange[1].toString());
-      if (filters.propertyTypes.length) params.append('propertyTypes', filters.propertyTypes.join(','));
-      if (filters.parking) params.append('parking', 'true');
-      if (filters.inUnitWasher) params.append('inUnitWasher', 'true');
-      if (filters.ac) params.append('ac', 'true');
-      if (filters.stainless) params.append('stainless', 'true');
+      if (debouncedFilters.neighborhoods.length) params.append('neighborhoods', debouncedFilters.neighborhoods.join(','));
+      params.append('minRent', debouncedFilters.rentRange[0].toString());
+      params.append('maxRent', debouncedFilters.rentRange[1].toString());
+      if (debouncedFilters.propertyTypes.length) params.append('propertyTypes', debouncedFilters.propertyTypes.join(','));
+      if (debouncedFilters.parking) params.append('parking', 'true');
+      if (debouncedFilters.inUnitWasher) params.append('inUnitWasher', 'true');
+      if (debouncedFilters.ac) params.append('ac', 'true');
+      if (debouncedFilters.stainless) params.append('stainless', 'true');
       const result = await api<{ items: Property[] }>(`/api/properties?${params.toString()}`);
       return result.items;
     },
@@ -46,8 +52,10 @@ export function HomePage() {
   });
   const favoriteIds = useMemo(() => new Set(user?.favorites || []), [user]);
   const favoriteProperties = useMemo(() => {
-    return properties?.filter(p => favoriteIds.has(p.id)) || [];
-  }, [properties, favoriteIds]);
+    // We need all properties to filter favorites, so we can't rely on the filtered list
+    const allFetchedProperties = queryClient.getQueryData<Property[]>(['properties', initialFilters]);
+    return allFetchedProperties?.filter(p => favoriteIds.has(p.id)) || [];
+  }, [favoriteIds, queryClient]);
   const toggleFavoriteMutation = useMutation({
     mutationFn: ({ propertyId, isCurrentlyFavorite }: { propertyId: string; isCurrentlyFavorite: boolean }) => {
       return api<User>(`/api/users/${MOCK_USER_ID}/favorites`, {
@@ -55,9 +63,9 @@ export function HomePage() {
         body: JSON.stringify({ propertyId, action: isCurrentlyFavorite ? 'remove' : 'add' }),
       });
     },
-    onSuccess: (updatedUser) => {
+    onSuccess: (updatedUser, variables) => {
       queryClient.setQueryData(['user', MOCK_USER_ID], updatedUser);
-      toast.success(updatedUser.favorites?.includes(toggleFavoriteMutation.variables!.propertyId) ? 'Added to favorites!' : 'Removed from favorites.');
+      toast.success(updatedUser.favorites?.includes(variables.propertyId) ? 'Added to favorites!' : 'Removed from favorites.');
     },
     onError: () => {
       toast.error('Failed to update favorites.');
@@ -96,7 +104,7 @@ export function HomePage() {
                 <div className="mt-4 space-y-4">
                   {favoriteProperties.length > 0 ? (
                     favoriteProperties.map(p => (
-                      <div key={p.id} className="flex gap-3 items-center">
+                      <div key={p.id} className="flex gap-3 items-center cursor-pointer" onClick={() => setSelectedProperty(p)}>
                         <img src={p.images[0]} alt={p.title} className="w-16 h-16 rounded-md object-cover" />
                         <div>
                           <p className="font-semibold text-sm">{p.title}</p>
@@ -128,30 +136,41 @@ export function HomePage() {
             <div className="mt-10 space-y-8">
               <FiltersPanel filters={filters} onFiltersChange={setFilters} onClear={clearFilters} />
               <section>
-                <h3 className="text-2xl font-semibold mb-6">
-                  {isLoadingProperties ? 'Searching...' : `${properties?.length ?? 0} Properties Found`}
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
-                  {isLoadingProperties ? (
-                    Array.from({ length: 6 }).map((_, i) => <PropertyCardSkeleton key={i} />)
-                  ) : properties && properties.length > 0 ? (
-                    properties.map(property => (
-                      <PropertyCard
-                        key={property.id}
-                        property={property}
-                        isFavorite={favoriteIds.has(property.id)}
-                        onOpenDetail={setSelectedProperty}
-                        onToggleFavorite={handleToggleFavorite}
-                      />
-                    ))
-                  ) : (
-                    <div className="md:col-span-2 lg:col-span-3 text-center py-16 bg-muted/50 rounded-2xl">
-                      <h4 className="text-xl font-semibold">No properties match your criteria</h4>
-                      <p className="text-muted-foreground mt-2">Try adjusting your filters to find more options.</p>
-                      <Button variant="outline" onClick={clearFilters} className="mt-4">Clear All Filters</Button>
-                    </div>
-                  )}
+                <div className="flex justify-between items-center mb-6">
+                  <h3 className="text-2xl font-semibold">
+                    {isLoadingProperties ? 'Searching...' : `${properties?.length ?? 0} Properties Found`}
+                  </h3>
+                  <ToggleGroup type="single" value={viewMode} onValueChange={(value) => value && setViewMode(value as 'list' | 'map')} defaultValue="list">
+                    <ToggleGroupItem value="list" aria-label="List view"><List className="h-4 w-4" /></ToggleGroupItem>
+                    <ToggleGroupItem value="map" aria-label="Map view"><MapIcon className="h-4 w-4" /></ToggleGroupItem>
+                  </ToggleGroup>
                 </div>
+                {viewMode === 'list' ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
+                    {isLoadingProperties ? (
+                      Array.from({ length: 6 }).map((_, i) => <PropertyCardSkeleton key={i} />)
+                    ) : properties && properties.length > 0 ? (
+                      properties.map(property => (
+                        <PropertyCard
+                          key={property.id}
+                          property={property}
+                          isFavorite={favoriteIds.has(property.id)}
+                          onOpenDetail={setSelectedProperty}
+                          onToggleFavorite={handleToggleFavorite}
+                        />
+                      ))
+                    ) : (
+                      <div className="md:col-span-2 lg:col-span-3 text-center py-16 bg-muted/50 rounded-2xl">
+                        <MapIcon className="mx-auto h-12 w-12 text-muted-foreground" />
+                        <h4 className="mt-4 text-xl font-semibold">No properties match your criteria</h4>
+                        <p className="text-muted-foreground mt-2">Try adjusting your filters or explore Austin on the map!</p>
+                        <Button variant="outline" onClick={clearFilters} className="mt-4">Clear All Filters</Button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <MapView properties={properties || []} onMarkerClick={setSelectedProperty} />
+                )}
               </section>
             </div>
           </div>
@@ -159,7 +178,7 @@ export function HomePage() {
       </main>
       <footer className="py-6 border-t">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center text-sm text-muted-foreground">
-          <p>Built with ❤��� at Cloudflare</p>
+          <p>Built with ❤�� at Cloudflare</p>
           <p className="text-xs mt-1">Mock user: u-demo — favorites are persisted to a Durable Object.</p>
         </div>
       </footer>

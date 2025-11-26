@@ -2,7 +2,24 @@ import { Hono } from "hono";
 import type { Env } from './core-utils';
 import { UserEntity, ChatBoardEntity, PropertyEntity } from "./entities";
 import { ok, bad, notFound, isStr } from './core-utils';
-import type { Neighborhood, PropertyType } from "@shared/types";
+import type { Neighborhood, PropertyType, Property } from "@shared/types";
+const CLOUDFLARE_OFFICE = { lat: 30.2672, lng: -97.7097 };
+function haversineDistance(coords1: { lat: number, lng: number }, coords2: { lat: number, lng: number }) {
+  const R = 6371; // Radius of the Earth in km
+  const dLat = (coords2.lat - coords1.lat) * Math.PI / 180;
+  const dLon = (coords2.lng - coords1.lng) * Math.PI / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(coords1.lat * Math.PI / 180) * Math.cos(coords2.lat * Math.PI / 180) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c; // Distance in km
+}
+function calculateDriveTime(property: Property): number {
+  const distanceKm = haversineDistance({ lat: property.lat, lng: property.lng }, CLOUDFLARE_OFFICE);
+  // Austin traffic heuristic: 1.5 minutes per km on average
+  return Math.round(distanceKm * 1.5);
+}
 export function userRoutes(app: Hono<{ Bindings: Env }>) {
   // --- HavenFind Routes ---
   app.get('/api/properties', async (c) => {
@@ -28,12 +45,23 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
       if (stainless && !p.stainless) return false;
       return true;
     });
-    return ok(c, { items: filtered, next: null });
+    // Compute commute time for all filtered properties
+    const propertiesWithCommute = filtered.map(p => ({
+      ...p,
+      commuteTime: calculateDriveTime(p),
+    }));
+    return ok(c, { items: propertiesWithCommute, next: null });
   });
   app.get('/api/properties/:id', async (c) => {
     const property = new PropertyEntity(c.env, c.req.param('id'));
     if (!await property.exists()) return notFound(c, 'property not found');
-    return ok(c, await property.getState());
+    const propertyState = await property.getState();
+    // Also compute commute time for single property fetch
+    const propertyWithCommute = {
+      ...propertyState,
+      commuteTime: calculateDriveTime(propertyState),
+    };
+    return ok(c, propertyWithCommute);
   });
   app.get('/api/users/:userId', async (c) => {
     await UserEntity.ensureSeed(c.env);

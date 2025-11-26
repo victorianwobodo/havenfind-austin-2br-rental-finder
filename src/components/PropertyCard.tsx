@@ -4,6 +4,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/componen
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Heart, Car, Shield, UtensilsCrossed, Wind, ParkingCircle, WashingMachine } from 'lucide-react';
 import type { Property } from '@shared/types';
 import { cn } from '@/lib/utils';
@@ -50,10 +51,32 @@ export function PropertyCard({ property, isFavorite, onOpenDetail, onToggleFavor
           </div>
         </CardContent>
         <CardFooter className="p-4 pt-0 flex flex-wrap gap-2 text-muted-foreground">
-            {property.parking && <ParkingCircle className="w-4 h-4" title="On-site Parking" />}
-            {property.inUnitWasher && <WashingMachine className="w-4 h-4" title="In-unit Washer/Dryer" />}
-            {property.ac && <Wind className="w-4 h-4" title="AC" />}
-            {property.stainless && <UtensilsCrossed className="w-4 h-4" title="Stainless Steel Appliances" />}
+          <TooltipProvider>
+            {property.parking && (
+              <Tooltip>
+                <TooltipTrigger><ParkingCircle className="w-4 h-4" /></TooltipTrigger>
+                <TooltipContent><p>On-site Parking</p></TooltipContent>
+              </Tooltip>
+            )}
+            {property.inUnitWasher && (
+              <Tooltip>
+                <TooltipTrigger><WashingMachine className="w-4 h-4" /></TooltipTrigger>
+                <TooltipContent><p>In-unit Washer/Dryer</p></TooltipContent>
+              </Tooltip>
+            )}
+            {property.ac && (
+              <Tooltip>
+                <TooltipTrigger><Wind className="w-4 h-4" /></TooltipTrigger>
+                <TooltipContent><p>AC</p></TooltipContent>
+              </Tooltip>
+            )}
+            {property.stainless && (
+              <Tooltip>
+                <TooltipTrigger><UtensilsCrossed className="w-4 h-4" /></TooltipTrigger>
+                <TooltipContent><p>Stainless Steel Appliances</p></TooltipContent>
+              </Tooltip>
+            )}
+          </TooltipProvider>
         </CardFooter>
       </Card>
     </motion.div>
