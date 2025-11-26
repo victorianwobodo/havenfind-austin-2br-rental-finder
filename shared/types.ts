@@ -23,6 +23,7 @@ export interface Property {
   ac: boolean;
   stainless: boolean;
   description: string;
+  publicLink?: string;
   commuteTime: number; // in minutes
   walkable: boolean;
 }

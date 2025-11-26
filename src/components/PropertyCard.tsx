@@ -22,7 +22,7 @@ export function PropertyCard({ property, isFavorite, onOpenDetail, onToggleFavor
       transition={{ type: 'spring', stiffness: 300, duration: 0.2 }}
       className="h-full"
     >
-      <Card 
+      <Card
         className="overflow-hidden h-full flex flex-col rounded-2xl shadow-soft transition-shadow hover:shadow-glow cursor-pointer"
         onClick={() => onOpenDetail(property)}
         role="button"
@@ -51,6 +51,7 @@ export function PropertyCard({ property, isFavorite, onOpenDetail, onToggleFavor
         <CardContent className="p-4 flex-grow">
           <CardTitle className="text-lg font-semibold mb-1 leading-tight">{property.title}</CardTitle>
           <p className="text-sm text-muted-foreground">{property.neighborhood}</p>
+          <p className="text-sm text-muted-foreground mt-1" aria-label={`Square footage: ${property.sqft} sqft`}>{property.sqft} sqft</p>
           <div className="mt-3 flex items-baseline gap-2">
             <p className="text-2xl font-bold text-foreground">${property.rent.toLocaleString()}</p>
             <span className="text-sm text-muted-foreground">/month</span>

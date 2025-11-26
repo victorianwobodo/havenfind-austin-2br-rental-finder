@@ -59,3 +59,4 @@ export function RouteErrorBoundary() {
     />
   );
 }
+export default RouteErrorBoundary;

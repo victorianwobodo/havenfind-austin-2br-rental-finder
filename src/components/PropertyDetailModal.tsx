@@ -17,8 +17,9 @@ import {
 } from "@/components/ui/carousel";
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import type { Property } from '@shared/types';
-import { Heart, Car, Shield, UtensilsCrossed, Wind, ParkingCircle, WashingMachine, BedDouble, Bath, Square } from 'lucide-react';
+import { Heart, Car, Shield, UtensilsCrossed, Wind, ParkingCircle, WashingMachine, BedDouble, Bath, Square, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/utils';
 interface PropertyDetailModalProps {
   property: Property | null;
@@ -29,6 +30,17 @@ interface PropertyDetailModalProps {
 }
 export function PropertyDetailModal({ property, isOpen, isFavorite, onOpenChange, onToggleFavorite }: PropertyDetailModalProps) {
   if (!property) return null;
+  const publicListingButton = (
+    <Button
+      variant="outline"
+      onClick={() => property.publicLink ? window.open(property.publicLink, '_blank') : null}
+      disabled={!property.publicLink}
+      className="w-full sm:w-auto"
+      aria-label={property.publicLink ? `View public listing: ${property.title}` : 'No public listing available'}
+    >
+      <ExternalLink className="w-4 h-4 mr-2" /> View Public Listing
+    </Button>
+  );
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl p-0" asChild>
@@ -59,7 +71,7 @@ export function PropertyDetailModal({ property, isOpen, isFavorite, onOpenChange
                 <p className="text-3xl font-bold text-foreground">${property.rent.toLocaleString()}</p>
                 <span className="text-base text-muted-foreground">/month</span>
               </div>
-              <div className="mt-4 grid grid-cols-3 gap-4 text-center text-sm text-muted-foreground">
+              <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-4 text-center text-sm text-muted-foreground">
                   <div className="flex flex-col items-center gap-1"><BedDouble className="w-5 h-5 text-foreground/80" /> {property.bedrooms} Beds</div>
                   <div className="flex flex-col items-center gap-1"><Bath className="w-5 h-5 text-foreground/80" /> {property.bathrooms} Baths</div>
                   <div className="flex flex-col items-center gap-1"><Square className="w-5 h-5 text-foreground/80" /> {property.sqft} sqft</div>
@@ -89,7 +101,7 @@ export function PropertyDetailModal({ property, isOpen, isFavorite, onOpenChange
               </div>
             </div>
           </div>
-          <DialogFooter className="p-6 pt-0 sm:justify-between gap-2">
+          <DialogFooter className="p-6 pt-0 sm:justify-between gap-2 flex-col sm:flex-row">
             <Button
               variant="outline"
               onClick={() => onToggleFavorite(property.id, isFavorite)}
@@ -98,9 +110,26 @@ export function PropertyDetailModal({ property, isOpen, isFavorite, onOpenChange
               <Heart className={cn("w-4 h-4 mr-2 transition-colors", isFavorite ? 'text-red-500 fill-current' : '')} />
               {isFavorite ? 'Saved' : 'Save'}
             </Button>
-            <Button asChild className="w-full sm:w-auto bg-brand hover:bg-brand-dark">
-              <a href="mailto:agent@havenfind.com">Contact Agent</a>
-            </Button>
+            <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+              {property.publicLink ? (
+                publicListingButton
+              ) : (
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      {/* The disabled button needs a wrapper for the tooltip to work */}
+                      <span tabIndex={0}>{publicListingButton}</span>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>No public listing available for this property</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              )}
+              <Button asChild className="w-full sm:w-auto bg-brand hover:bg-brand-dark">
+                <a href="mailto:agent@havenfind.com">Contact Agent</a>
+              </Button>
+            </div>
           </DialogFooter>
         </motion.div>
       </DialogContent>
