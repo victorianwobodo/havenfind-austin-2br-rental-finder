@@ -1,6 +1,6 @@
 # HavenFind — Austin 2BR Rental Finder
 
-[cloudflarebutton]
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/victorianwobodo/havenfind-austin-2br-rental-finder)
 
 ## Overview
 
@@ -163,7 +163,7 @@ Deploy to Cloudflare Workers for global edge performance with Durable Object per
    - This publishes to your Cloudflare Workers account.
    - The app will be available at `<worker-name>.<subdomain>.workers.dev` (customizable via Wrangler).
 
-[cloudflarebutton]
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/victorianwobodo/havenfind-austin-2br-rental-finder)
 
 ### Post-Deployment
 
